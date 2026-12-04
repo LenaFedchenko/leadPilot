@@ -1,12 +1,12 @@
 import enum
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import Boolean, DateTime, Enum, Integer, String, Text, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.config import get_settings
-from app.models import OsmSalon, SiteCheck
+from app.models import OsmSalon, QualifyAnswer, SiteCheck
 
 CONTACT_FIELDS = ("email", "phone", "instagram", "telegram", "viber")
 
@@ -132,3 +132,22 @@ def apply_site_check(lead: Lead, check: SiteCheck, notes: str) -> None:
         lead.score_reason = "На сайті вже є онлайн-запис: " + ", ".join(check.booking)
     else:
         lead.status = LeadStatus.CHECKED
+
+
+def leads_to_qualify(session: Session, limit: int) -> list[Lead]:
+    query = select(Lead).where(Lead.status == LeadStatus.CHECKED).order_by(Lead.id).limit(limit)
+    return list(session.scalars(query))
+
+
+def apply_qualification(lead: Lead, answer: QualifyAnswer, threshold: int, signature: str) -> None:
+    lead.score = answer.score
+    lead.score_reason = answer.reason
+    if answer.score < threshold:
+        lead.status = LeadStatus.NOT_FIT
+        return
+    message = answer.message
+    if signature:
+        message = message + "\n\n" + signature
+    lead.message_draft = message
+    lead.status = LeadStatus.QUALIFIED
+    lead.qualified_at = datetime.now(UTC)

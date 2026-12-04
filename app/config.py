@@ -35,6 +35,17 @@ class Settings(BaseSettings):
 
     check_batch_size: int = 50
 
+    sender_name: str = ""
+    sender_company: str = ""
+
+    @property
+    def signature(self) -> str:
+        parts = []
+        for part in (self.sender_name, self.sender_company):
+            if part.strip():
+                parts.append(part.strip())
+        return ", ".join(parts)
+
     @property
     def city_list(self) -> list[str]:
         return _split(self.cities)

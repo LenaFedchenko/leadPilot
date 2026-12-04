@@ -50,3 +50,18 @@ class CheckSitesResult(BaseModel):
     no_contact: int = 0
     errors: int = 0
     remaining: int = 0
+
+
+class QualifyAnswer(BaseModel):
+    score: int
+    reason: str
+    message: str
+
+
+class QualifyResult(BaseModel):
+    processed: int = 0
+    qualified: int = 0
+    not_fit: int = 0
+    errors: int = 0
+    remaining: int = 0
+    stopped: str | None = None
