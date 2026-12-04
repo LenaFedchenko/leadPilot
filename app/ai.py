@@ -17,7 +17,11 @@ class AiError(Exception):
     pass
 
 
-class AiRateLimited(AiError):
+class AiUnavailable(AiError):
+    pass
+
+
+class AiRateLimited(AiUnavailable):
     pass
 
 
@@ -69,7 +73,7 @@ def ask(lead: Lead) -> QualifyAnswer:
             last_error = AiRateLimited("ліміт запитів до AI вичерпано")
             last_error.__cause__ = exc
         except TEMPORARY_ERRORS as exc:
-            last_error = AiError(exc.__class__.__name__)
+            last_error = AiUnavailable(f"AI тимчасово недоступний ({exc.__class__.__name__})")
             last_error.__cause__ = exc
         else:
             answer = response.choices[0].message.parsed

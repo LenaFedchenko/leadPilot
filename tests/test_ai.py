@@ -1,6 +1,6 @@
 import httpx
 import pytest
-from openai import RateLimitError
+from openai import InternalServerError, RateLimitError
 
 from app import ai
 from app.config import Settings
@@ -129,3 +129,18 @@ def test_signature_from_settings():
     assert Settings(**base, sender_name="Олена", sender_company="LeadPilot").signature == "Олена, LeadPilot"
     assert Settings(**base, sender_name="Олена", sender_company=" ").signature == "Олена"
     assert Settings(**base).signature == ""
+
+
+def server_error() -> InternalServerError:
+    response = httpx.Response(503, request=httpx.Request("POST", "https://llm.test"))
+    return InternalServerError("overloaded", response=response, body=None)
+
+
+def test_server_overload_after_all_retries_pauses_instead_of_failing(monkeypatch):
+    install_fake(monkeypatch, [server_error(), server_error(), server_error()])
+    with pytest.raises(ai.AiUnavailable, match="тимчасово недоступний"):
+        ai.qualify_lead(lead())
+
+
+def test_rate_limit_is_also_unavailable():
+    assert issubclass(ai.AiRateLimited, ai.AiUnavailable)

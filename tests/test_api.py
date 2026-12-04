@@ -122,3 +122,20 @@ def test_cors_allows_dashboard_origin(session):
         headers={"Origin": origin, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "X-API-Key"},
     )
     assert response.headers["access-control-allow-origin"] == origin
+
+
+def test_qualify_keeps_lead_in_queue_when_ai_is_unavailable(session, client, monkeypatch):
+    from app import ai
+    from app import main
+
+    lead = add_lead(session, 1, LeadStatus.CHECKED)
+
+    def unavailable(_lead):
+        raise ai.AiUnavailable("AI тимчасово недоступний (InternalServerError)")
+
+    monkeypatch.setattr(main.ai, "qualify_lead", unavailable)
+    monkeypatch.setattr(main, "leads_to_qualify", lambda _session, _limit: [lead])
+    data = client.post("/qualify").json()
+    assert data["stopped"] == "AI тимчасово недоступний (InternalServerError)"
+    assert data["processed"] == 0
+    assert lead.status == LeadStatus.CHECKED

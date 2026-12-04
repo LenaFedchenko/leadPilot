@@ -124,7 +124,7 @@ def qualify(session: Session = Depends(get_session)) -> QualifyResult:
             time.sleep(PAUSE_BETWEEN_AI_CALLS)
         try:
             answer = ai.qualify_lead(lead)
-        except ai.AiRateLimited as exc:
+        except ai.AiUnavailable as exc:
             result.stopped = str(exc)
             break
         except Exception as exc:
