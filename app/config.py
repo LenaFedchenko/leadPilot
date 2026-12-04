@@ -1,0 +1,42 @@
+"""Настройки проекта из .env."""
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _split(value: str) -> list[str]:
+    """'Київ, Львів' -> ['Київ', 'Львів']"""
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    cities: str
+    qualify_daily_limit: int = 30
+    score_threshold: int = 60
+    overpass_urls: str
+
+    llm_api_key: str
+    llm_base_url: str
+    llm_model: str
+
+    database_url: str
+
+    telegram_bot_token: str
+    telegram_chat_id: str
+
+    api_token: str
+
+    @property
+    def city_list(self) -> list[str]:
+        return _split(self.cities)
+
+    @property
+    def overpass_url_list(self) -> list[str]:
+        return _split(self.overpass_urls)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

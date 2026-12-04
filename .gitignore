@@ -1,0 +1,13 @@
+# секреты
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# система
+.DS_Store
+
+*_PLAN.md

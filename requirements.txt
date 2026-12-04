@@ -1,0 +1,15 @@
+# веб-сервис
+fastapi
+uvicorn[standard]
+pydantic-settings
+# база
+sqlalchemy>=2
+psycopg[binary]
+alembic
+# HTTP-запросы и разбор сайтов
+httpx
+beautifulsoup4
+# AI (Gemini через OpenAI-совместимый API)
+openai
+# тесты
+pytest
