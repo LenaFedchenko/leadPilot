@@ -15,5 +15,25 @@ services:
       timeout: 3s
       retries: 10
 
+  n8n:
+    image: n8nio/n8n
+    environment:
+      GENERIC_TIMEZONE: Europe/Kyiv
+      TZ: Europe/Kyiv
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      LEADPILOT_API_URL: http://host.docker.internal:8000
+      LEADPILOT_API_TOKEN: ${API_TOKEN}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/workflows:ro
+
 volumes:
   pgdata:
+  n8n_data:

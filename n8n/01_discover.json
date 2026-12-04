@@ -1,0 +1,170 @@
+{
+  "id": "leadpilotDiscovr",
+  "name": "LeadPilot · Пошук і оцінка",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "af168153-956d-5dfc-bc2f-9f5040654441",
+      "name": "Щодня о 8:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a0c33de9-70d4-5cd1-96d5-309e0264a8da",
+      "name": "Запустити вручну",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEADPILOT_API_URL }}/discover",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.LEADPILOT_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 900000
+        }
+      },
+      "id": "bbce3801-1a69-5493-a1a8-35f09c63c055",
+      "name": "Пошук салонів",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEADPILOT_API_URL }}/check-sites",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.LEADPILOT_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 900000
+        }
+      },
+      "id": "3c097415-bd9e-5263-bf3b-8f2cc0a4c37a",
+      "name": "Перевірка сайтів",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.LEADPILOT_API_URL }}/qualify",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.LEADPILOT_API_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 1800000
+        }
+      },
+      "id": "bfe11634-7157-564e-b18c-6f7533b8ad3e",
+      "name": "AI-оцінка",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Щодня о 8:00": {
+      "main": [
+        [
+          {
+            "node": "Пошук салонів",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Пошук салонів": {
+      "main": [
+        [
+          {
+            "node": "Перевірка сайтів",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Перевірка сайтів": {
+      "main": [
+        [
+          {
+            "node": "AI-оцінка",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Запустити вручну": {
+      "main": [
+        [
+          {
+            "node": "Пошук салонів",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Kyiv",
+    "errorWorkflow": "leadpilotErrors1"
+  },
+  "pinData": {},
+  "meta": {},
+  "tags": []
+}

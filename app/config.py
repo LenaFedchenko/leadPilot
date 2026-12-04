@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     check_batch_size: int = 50
 
+    dashboard_origin: str = "http://localhost:5173"
+
     sender_name: str = ""
     sender_company: str = ""
 

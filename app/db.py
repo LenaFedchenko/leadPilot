@@ -1,4 +1,3 @@
-import enum
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
@@ -6,21 +5,9 @@ from sqlalchemy import Boolean, DateTime, Enum, Integer, String, Text, create_en
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.config import get_settings
-from app.models import OsmSalon, QualifyAnswer, SiteCheck
+from app.models import LeadStatus, OsmSalon, QualifyAnswer, SiteCheck
 
 CONTACT_FIELDS = ("email", "phone", "instagram", "telegram", "viber")
-
-
-class LeadStatus(str, enum.Enum):
-    FOUND = "Знайдено"
-    CHECKED = "Перевірено"
-    NO_CONTACT = "Немає контакту"
-    NOT_FIT = "Не підходить"
-    QUALIFIED = "Кваліфіковано"
-    ERROR = "Помилка"
-    CONTACTED = "Зв'язалися"
-    INTERESTED = "Цікаво"
-    REJECTED = "Відмова"
 
 
 def status_values(statuses: type[LeadStatus]) -> list[str]:
@@ -68,6 +55,7 @@ class Lead(Base):
     )
     found_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     qualified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    digest_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -151,3 +139,111 @@ def apply_qualification(lead: Lead, answer: QualifyAnswer, threshold: int, signa
     lead.message_draft = message
     lead.status = LeadStatus.QUALIFIED
     lead.qualified_at = datetime.now(UTC)
+
+
+QUALIFIED_STATUSES = (
+    LeadStatus.QUALIFIED,
+    LeadStatus.CONTACTED,
+    LeadStatus.INTERESTED,
+    LeadStatus.REJECTED,
+)
+
+
+def leads_for_digest(session: Session, limit: int) -> list[Lead]:
+    query = (
+        select(Lead)
+        .where(Lead.status == LeadStatus.QUALIFIED, Lead.digest_sent_at.is_(None))
+        .order_by(Lead.score.desc(), Lead.qualified_at)
+        .limit(limit)
+    )
+    return list(session.scalars(query))
+
+
+def count_new_for_digest(session: Session) -> int:
+    query = select(func.count()).select_from(Lead).where(
+        Lead.status == LeadStatus.QUALIFIED, Lead.digest_sent_at.is_(None)
+    )
+    return session.scalar(query)
+
+
+def status_counts(session: Session) -> dict[LeadStatus, int]:
+    counts = {}
+    for status, amount in session.execute(select(Lead.status, func.count()).group_by(Lead.status)):
+        counts[status] = amount
+    return counts
+
+
+def funnel_counts(session: Session) -> dict[str, int]:
+    counts = status_counts(session)
+    total = 0
+    for amount in counts.values():
+        total += amount
+    site_ok = total
+    for status in (LeadStatus.FOUND, LeadStatus.NO_CONTACT, LeadStatus.ERROR):
+        site_ok -= counts.get(status, 0)
+    no_booking_query = select(func.count()).select_from(Lead).where(Lead.has_online_booking.is_(False))
+    qualified = 0
+    for status in QUALIFIED_STATUSES:
+        qualified += counts.get(status, 0)
+    return {
+        "total": total,
+        "site_ok": site_ok,
+        "no_booking": session.scalar(no_booking_query),
+        "qualified": qualified,
+        "waiting_check": counts.get(LeadStatus.FOUND, 0),
+        "waiting_ai": counts.get(LeadStatus.CHECKED, 0),
+    }
+
+
+def mark_digest_sent(lead: Lead) -> None:
+    lead.digest_sent_at = datetime.now(UTC)
+
+
+MANUAL_STATUSES = (
+    LeadStatus.QUALIFIED,
+    LeadStatus.CONTACTED,
+    LeadStatus.INTERESTED,
+    LeadStatus.REJECTED,
+)
+
+
+def list_leads(
+    session: Session,
+    status: LeadStatus | None,
+    city: str | None,
+    min_score: int | None,
+    limit: int,
+    offset: int,
+) -> tuple[list[Lead], int]:
+    conditions = []
+    if status is not None:
+        conditions.append(Lead.status == status)
+    if city:
+        conditions.append(Lead.city == city)
+    if min_score is not None:
+        conditions.append(Lead.score >= min_score)
+    total = session.scalar(select(func.count()).select_from(Lead).where(*conditions))
+    query = (
+        select(Lead)
+        .where(*conditions)
+        .order_by(Lead.score.desc().nulls_last(), Lead.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(session.scalars(query)), total
+
+
+def city_stats(session: Session) -> list[dict]:
+    query = (
+        select(
+            Lead.city,
+            func.count(),
+            func.count().filter(Lead.status.in_(QUALIFIED_STATUSES)),
+        )
+        .group_by(Lead.city)
+        .order_by(func.count().desc())
+    )
+    rows = []
+    for city, total, qualified in session.execute(query):
+        rows.append({"city": city, "total": total, "qualified": qualified})
+    return rows
