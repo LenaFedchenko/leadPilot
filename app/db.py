@@ -6,11 +6,14 @@ from sqlalchemy import Boolean, DateTime, Enum, Integer, String, Text, create_en
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.config import get_settings
-from app.models import OsmSalon
+from app.models import OsmSalon, SiteCheck
+
+CONTACT_FIELDS = ("email", "phone", "instagram", "telegram", "viber")
 
 
 class LeadStatus(str, enum.Enum):
     FOUND = "Знайдено"
+    CHECKED = "Перевірено"
     NO_CONTACT = "Немає контакту"
     NOT_FIT = "Не підходить"
     QUALIFIED = "Кваліфіковано"
@@ -101,3 +104,31 @@ def add_new_leads(session: Session, salons: list[OsmSalon]) -> tuple[int, int]:
         added += 1
     session.flush()
     return added, duplicates
+
+
+def leads_to_check(session: Session, limit: int) -> list[Lead]:
+    query = select(Lead).where(Lead.status == LeadStatus.FOUND).order_by(Lead.id).limit(limit)
+    return list(session.scalars(query))
+
+
+def count_by_status(session: Session, status: LeadStatus) -> int:
+    query = select(func.count()).select_from(Lead).where(Lead.status == status)
+    return session.scalar(query)
+
+
+def apply_site_check(lead: Lead, check: SiteCheck, notes: str) -> None:
+    lead.site_notes = notes
+    if not check.reachable:
+        lead.status = LeadStatus.NO_CONTACT
+        return
+    lead.has_online_booking = len(check.booking) > 0
+    lead.has_chat = len(check.chat) > 0
+    for field in CONTACT_FIELDS:
+        found = getattr(check, field)
+        if found and not getattr(lead, field):
+            setattr(lead, field, found)
+    if check.booking:
+        lead.status = LeadStatus.NOT_FIT
+        lead.score_reason = "На сайті вже є онлайн-запис: " + ", ".join(check.booking)
+    else:
+        lead.status = LeadStatus.CHECKED

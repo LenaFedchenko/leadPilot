@@ -33,6 +33,8 @@ class Settings(BaseSettings):
 
     api_token: str
 
+    check_batch_size: int = 50
+
     @property
     def city_list(self) -> list[str]:
         return _split(self.cities)

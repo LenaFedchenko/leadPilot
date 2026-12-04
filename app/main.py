@@ -4,12 +4,20 @@ import time
 from fastapi import Depends, FastAPI, Header, HTTPException
 from sqlalchemy.orm import Session
 
-from app import osm
+from app import osm, site_check
 from app.config import get_settings
-from app.db import add_new_leads, get_session
-from app.models import CityDiscoverResult, DiscoverResult
+from app.db import (
+    LeadStatus,
+    add_new_leads,
+    apply_site_check,
+    count_by_status,
+    get_session,
+    leads_to_check,
+)
+from app.models import CheckSitesResult, CityDiscoverResult, DiscoverResult
 
 PAUSE_BETWEEN_CITIES = 2
+PAUSE_BETWEEN_SITES = 1
 
 app = FastAPI(title="LeadPilot")
 
@@ -42,3 +50,31 @@ def discover(session: Session = Depends(get_session)) -> DiscoverResult:
         results.append(result)
         total_added += result.added
     return DiscoverResult(added=total_added, cities=results)
+
+
+@app.post("/check-sites", dependencies=[Depends(require_api_key)])
+def check_sites(session: Session = Depends(get_session)) -> CheckSitesResult:
+    result = CheckSitesResult()
+    leads = leads_to_check(session, get_settings().check_batch_size)
+    with site_check.make_client() as client:
+        for index, lead in enumerate(leads):
+            if index:
+                time.sleep(PAUSE_BETWEEN_SITES)
+            try:
+                check = site_check.check_site(client, lead.website, lead.domain)
+                apply_site_check(lead, check, site_check.build_notes(check))
+            except Exception as exc:
+                lead.status = LeadStatus.ERROR
+                lead.error = f"{exc.__class__.__name__}: {exc}"[:500]
+            session.commit()
+            result.checked += 1
+            if lead.status == LeadStatus.CHECKED:
+                result.passed += 1
+            elif lead.status == LeadStatus.NOT_FIT:
+                result.not_fit += 1
+            elif lead.status == LeadStatus.NO_CONTACT:
+                result.no_contact += 1
+            else:
+                result.errors += 1
+    result.remaining = count_by_status(session, LeadStatus.FOUND)
+    return result
