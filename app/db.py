@@ -2,10 +2,11 @@ import enum
 from collections.abc import Iterator
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, Integer, String, Text, create_engine, func
+from sqlalchemy import Boolean, DateTime, Enum, Integer, String, Text, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.config import get_settings
+from app.models import OsmSalon
 
 
 class LeadStatus(str, enum.Enum):
@@ -17,6 +18,13 @@ class LeadStatus(str, enum.Enum):
     CONTACTED = "Зв'язалися"
     INTERESTED = "Цікаво"
     REJECTED = "Відмова"
+
+
+def status_values(statuses: type[LeadStatus]) -> list[str]:
+    values = []
+    for status in statuses:
+        values.append(status.value)
+    return values
 
 
 class Base(DeclarativeBase):
@@ -50,7 +58,7 @@ class Lead(Base):
             name="lead_status",
             native_enum=False,
             length=32,
-            values_callable=lambda statuses: [s.value for s in statuses],
+            values_callable=status_values,
         ),
         default=LeadStatus.FOUND,
         index=True,
@@ -70,3 +78,26 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 def get_session() -> Iterator[Session]:
     with SessionLocal() as session:
         yield session
+
+
+def add_new_leads(session: Session, salons: list[OsmSalon]) -> tuple[int, int]:
+    if not salons:
+        return 0, 0
+    osm_ids = []
+    domains = []
+    for salon in salons:
+        osm_ids.append(salon.osm_id)
+        domains.append(salon.domain)
+    seen_ids = set(session.scalars(select(Lead.osm_id).where(Lead.osm_id.in_(osm_ids))))
+    seen_domains = set(session.scalars(select(Lead.domain).where(Lead.domain.in_(domains))))
+    added = duplicates = 0
+    for salon in salons:
+        if salon.osm_id in seen_ids or salon.domain in seen_domains:
+            duplicates += 1
+            continue
+        session.add(Lead(**salon.model_dump(), status=LeadStatus.FOUND))
+        seen_ids.add(salon.osm_id)
+        seen_domains.add(salon.domain)
+        added += 1
+    session.flush()
+    return added, duplicates

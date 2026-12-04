@@ -6,7 +6,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 def _split(value: str) -> list[str]:
     """'Київ, Львів' -> ['Київ', 'Львів']"""
-    return [item.strip() for item in value.split(",") if item.strip()]
+    items = []
+    for item in value.split(","):
+        item = item.strip()
+        if item:
+            items.append(item)
+    return items
 
 
 class Settings(BaseSettings):
